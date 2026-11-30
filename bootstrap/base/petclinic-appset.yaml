@@ -32,9 +32,13 @@ spec:
           repoURL: '{{.values.repoURL}}'
           path: "{{.path.path}}"
           targetRevision: HEAD
-        syncSource:
+        hydrateTo:
           repoURL: '{{.values.repoURL}}'
           targetBranch: "environment/{{.path.basename}}-next"
+          path: "apps/petclinic"
+        syncSource:
+          repoURL: '{{.values.repoURL}}'
+          targetBranch: "environment/{{.path.basename}}"
           path: "apps/petclinic"
       destination:
         name: '{{ .values.destination }}'
