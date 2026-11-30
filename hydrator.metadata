@@ -1,7 +1,0 @@
-{
-  "repoURL": "https://github.com/gnunn-gitops/petclinic",
-  "drySha": "ef4bddcd398479514f990e9aa5650fc1f1d7875e",
-  "author": "gnunn1 <gnunn@redhat.com>",
-  "date": "2026-11-30T20:10:57Z",
-  "subject": "Add missing key"
-}
