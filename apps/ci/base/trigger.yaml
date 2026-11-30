@@ -30,6 +30,9 @@ spec:
           - name: git-source
             persistentVolumeClaim:
               claimName: source
+          - name: maven-repository
+            persistentVolumeClaim:
+              claimName: m2-cache
           - name: acs-central
             secret:
               secretName: acs-central
