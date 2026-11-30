@@ -23,6 +23,7 @@ spec:
         type: git
         githubAppID: "5926023"
         githubAppInstallationID: "185881508"
+        githubAppPrivateKey: "{{ .githubAppPrivateKey }}"
   data:
     - secretKey: githubAppPrivateKey
       remoteRef:
