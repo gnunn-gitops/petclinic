@@ -1,8 +1,8 @@
 {
   "repoURL": "https://github.com/gnunn-gitops/petclinic",
-  "drySha": "abb4e0a4ad6bede1430f252930f573624731ee34",
-  "author": "argocd-image-updater <noreply@argoproj.io>",
-  "date": "2026-11-30T22:22:56Z",
-  "subject": "build: automatic update of petclinic-prod",
-  "body": "updates image gnunn/quarkus-petclinic tag 'bc44615-3MqQV624T8jtzhG7aWnTGDnhSPZ' to 'bc44615-3MqTYPEyzN3HP2VPGPG9eWWV30n'\n"
+  "drySha": "8de5586fe60f4a40c900c7e892108c9f09ebaa0a",
+  "author": "gnunn1 <gnunn@redhat.com>",
+  "date": "2026-11-30T22:50:52Z",
+  "subject": "Fix smoke test measuring the canary before it is ready",
+  "body": "The canary analysis has never actually tested a healthy canary. Router\ncounters for the petclinic-canary route show 2573 5xx and 0 2xx across\nevery analysis run, including the ones marked Successful.\n\nsetWeight does not block on the canary pod becoming Ready, so the\nanalysis step begins ~11s after the ReplicaSet is created while Quarkus\nis still booting. The canary Service has no endpoints at that point and\nthe router answers 503 for everything siege sends. On revision 27 the\npod went Ready at 22:24:30, three seconds after the run had already\naborted.\n\nThis stayed hidden because the old metric sampled at t=0/20/40, landing\nin the router's 30s scrape gap, and failureLimit 1 absorbed the single\nlate failure. Adding initialDelay surfaced it.\n\n - Load job waits for /q/health/ready before generating traffic, which\n   is the root-cause fix. siege shortened to 40s so total time is flat.\n - rate() window narrowed to 1m; a wider window drags startup 503s into\n   later measurements and pins the ratio near 1 after the pod recovers.\n - New canary-traffic metric asserts load actually reaches the canary.\n   Without it an empty window collapses the ratio denominator to\n   clamp_min(...,1), reads 0 and passes vacuously - which is how this\n   went unnoticed. failureLimit 2 of 3 tolerates scrape timing.\n - Probe timeouts raised from the 1s default: health checks were timing\n   out under siege load on a cold JVM, flapping readiness and keeping\n   the pod out of the endpoints. startupProbe period 2s detects startup\n   ~8s sooner, closing most of the no-endpoint window.\n\nCo-Authored-By: Claude Opus 5 <noreply@anthropic.com>\n"
 }
