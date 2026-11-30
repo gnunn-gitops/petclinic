@@ -64,14 +64,28 @@ spec:
             httpGet:
               path: /q/health/live
               port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # timeoutSeconds is raised from the 1s default because the canary
+          # takes load while the JVM is still warming up; a 1s health check
+          # times out under that load and readiness flaps, which keeps the pod
+          # out of the Service endpoints and makes the router return 503.
           readinessProbe:
             httpGet:
               path: /q/health/ready
               port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # A 2s period detects startup within ~2s of the app actually being
+          # up, instead of the up-to-10s the default period costs. That closes
+          # most of the window where the canary Service has no endpoints.
           startupProbe:
             httpGet:
               path: /q/health/started
               port: 8080
+            periodSeconds: 2
+            failureThreshold: 30
+            timeoutSeconds: 3
           name: petclinic
           ports:
             - containerPort: 8080

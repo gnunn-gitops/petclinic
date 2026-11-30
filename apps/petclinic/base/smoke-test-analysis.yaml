@@ -16,11 +16,18 @@ spec:
           key: token
   metrics:
     # Fraction of canary responses that are 5xx. A ratio rather than an absolute
-    # error rate, so the gate works regardless of how much load is generated and
-    # is independent of the rate() window (numerator and denominator dilute
-    # equally). initialDelay lets the load job start and get scraped at least
-    # once before the first measurement - the router is scraped every 30s, so
-    # measuring any earlier just reads an empty window and passes trivially.
+    # error rate, so the gate works regardless of how much load is generated.
+    #
+    # The rate() window is deliberately 1m, not longer. setWeight does not wait
+    # for the canary pod to be Ready, so for the first few seconds of the step
+    # the canary Service has no endpoints and the router answers 503. A wider
+    # window drags those startup 503s into every later measurement and pins the
+    # ratio near 1 even after the pod recovers. The load job also waits for a
+    # healthy response before generating traffic, so there should be very few
+    # of them to begin with.
+    #
+    # initialDelay covers the router scrape interval (30s) - measuring earlier
+    # just reads an empty window and passes trivially.
     - name: error-ratio
       initialDelay: 30s
       interval: 10s
@@ -36,19 +43,54 @@ spec:
             - key: Authorization
               value: "Bearer {{args.api-token}}"
           query: |
-            sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}", code="5xx"}[2m]))
+            sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}", code="5xx"}[1m]))
             /
-            clamp_min(sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}"}[2m])), 1)
+            clamp_min(sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}"}[1m])), 1)
             or on() vector(0)
-    # ~20 req/s for 50s (~1000 requests). Deliberately not siege's benchmark
+    # Guard against the error-ratio metric passing vacuously. If no load
+    # reaches the canary, the ratio's denominator collapses to clamp_min(...,1),
+    # the ratio reads 0 and the analysis goes green without having tested
+    # anything - which is exactly how a canary route serving 100% 503s stayed
+    # undetected for weeks. This asserts traffic is actually arriving.
+    #
+    # failureLimit is 2 of 3 on purpose: the router is scraped every 30s, so a
+    # single measurement can legitimately land between scrapes and see no
+    # increase yet. Only three consecutive empty windows mean load never ran.
+    - name: canary-traffic
+      initialDelay: 30s
+      interval: 10s
+      count: 3
+      successCondition: result[0] > 1
+      failureLimit: 2
+      provider:
+        prometheus:
+          address: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
+          timeout: 30
+          insecure: true
+          headers:
+            - key: Authorization
+              value: "Bearer {{args.api-token}}"
+          query: |
+            sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}"}[1m]))
+            or on() vector(0)
+    # ~20 req/s for 40s (~800 requests). Deliberately not siege's benchmark
     # mode (-b): unthrottled load saturates a single canary pod capped at
     # 500m CPU and produces 503s that fail the analysis for the wrong reason.
+    #
+    # The wait loop is required, not defensive. setWeight does not block on the
+    # canary pod becoming Ready, so load starting immediately hits a Service
+    # with no endpoints and the router returns 503 for everything - which reads
+    # as a 100% error rate and aborts the rollout. Waiting costs nothing when
+    # the pod is already up and is capped at 90s.
+    #
+    # The few 503s the poll itself generates are immaterial: ~5 failures
+    # against ~800 good requests is a 0.6% ratio, well under the 5% threshold.
     - name: run-load
       provider:
         job:
           spec:
             backoffLimit: 0
-            activeDeadlineSeconds: 120
+            activeDeadlineSeconds: 180
             ttlSecondsAfterFinished: 300
             template:
               spec:
@@ -57,7 +99,14 @@ spec:
                     image: quay.io/gnunn/tools:latest
                     imagePullPolicy: IfNotPresent
                     command: [sh, -c]
-                    args: ["siege -c 10 -d1 -t50S -v https://{{args.route-url}}"]
+                    args:
+                      - |
+                        for i in $(seq 1 45); do
+                          curl -skf -o /dev/null https://{{args.route-url}}/q/health/ready && break
+                          echo "waiting for canary to become ready ($i)"
+                          sleep 2
+                        done
+                        siege -c 10 -d1 -t40S -v https://{{args.route-url}}
                     resources:
                       requests:
                         cpu: 100m
