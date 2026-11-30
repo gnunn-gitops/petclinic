@@ -312,12 +312,13 @@ spec:
                 containers:
                   - args:
                       - |
+                        printf "accept-encoding = gzip, deflate\n" > /tmp/siegerc
                         for i in $(seq 1 45); do
                           curl -skf -o /dev/null https://{{args.route-url}}/q/health/ready && break
                           echo "waiting for canary to become ready ($i)"
                           sleep 2
                         done
-                        siege -c 10 -d1 -t40S -v https://{{args.route-url}}
+                        siege -R /tmp/siegerc -c 10 -d1 -t40S -v https://{{args.route-url}}
                     command:
                       - sh
                       - -c
