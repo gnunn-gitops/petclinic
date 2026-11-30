@@ -27,10 +27,15 @@ spec:
       name: petclinic-{{.path.basename}}
     spec:
       project: "petclinic"
-      source:
-        repoURL: '{{.values.repoURL}}'
-        targetRevision: "environment/{{.path.basename}}"
-        path: '.'
+      sourceHydrator:
+        drySource:
+          repoURL: '{{.values.repoURL}}'
+          path: "{{.path.path}}"
+          targetRevision: HEAD
+        syncSource:
+          repoURL: '{{.values.repoURL}}'
+          targetBranch: "environment/{{.path.basename}}-next"
+          path: "apps/petclinic"
       destination:
         name: '{{ .values.destination }}'
         namespace: petclinic-{{.path.basename}}
