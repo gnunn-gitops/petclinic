@@ -365,7 +365,7 @@ spec:
                 secretKeyRef:
                   key: database-password
                   name: petclinic-db
-          image: quay.io/gnunn/quarkus-petclinic:bc44615-3MqMPkA5x5bREOxmbv8j6AjGHk2
+          image: quay.io/gnunn/quarkus-petclinic:bc44615-3MqQV624T8jtzhG7aWnTGDnhSPZ
           imagePullPolicy: Always
           livenessProbe:
             httpGet:
