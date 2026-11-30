@@ -266,9 +266,10 @@ spec:
           name: monitor-auth-secret
   metrics:
     - count: 3
-      failureLimit: 1
-      interval: 20s
-      name: success-rate
+      failureLimit: 0
+      initialDelay: 30s
+      interval: 10s
+      name: error-ratio
       provider:
         prometheus:
           address: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
@@ -277,25 +278,38 @@ spec:
               value: Bearer {{args.api-token}}
           insecure: true
           query: |
-            irate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}", code="5xx"}[1m]) > 5 or on() vector(0)
-          timeout: 40
-      successCondition: result[0] == 0
+            sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}", code="5xx"}[2m]))
+            /
+            clamp_min(sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}"}[2m])), 1)
+            or on() vector(0)
+          timeout: 30
+      successCondition: result[0] < 0.05
     - name: run-load
       provider:
         job:
           spec:
-            backoffLimit: 1
+            activeDeadlineSeconds: 120
+            backoffLimit: 0
             template:
               spec:
                 containers:
                   - args:
-                      - siege -c 20 -d5 -t2M -v https://{{args.route-url}}
+                      - siege -c 10 -d1 -t50S -v https://{{args.route-url}}
                     command:
                       - sh
                       - -c
                     image: quay.io/gnunn/tools:latest
+                    imagePullPolicy: IfNotPresent
                     name: siege
+                    resources:
+                      limits:
+                        cpu: "1"
+                        memory: 256Mi
+                      requests:
+                        cpu: 100m
+                        memory: 128Mi
                 restartPolicy: Never
+            ttlSecondsAfterFinished: 300
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout
