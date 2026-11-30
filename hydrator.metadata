@@ -1,8 +1,7 @@
 {
   "repoURL": "https://github.com/gnunn-gitops/petclinic",
-  "drySha": "5f20ae6aafb8d0b4bdabae86b6e812f35cf92d39",
-  "author": "argocd-image-updater <noreply@argoproj.io>",
-  "date": "2026-11-30T21:56:36Z",
-  "subject": "build: automatic update of petclinic-stage",
-  "body": "updates image gnunn/quarkus-petclinic tag 'bc44615-3MqMPkA5x5bREOxmbv8j6AjGHk2' to 'bc44615-3MqQV624T8jtzhG7aWnTGDnhSPZ'\n"
+  "drySha": "6db080de911806196b92483098f3f7bad62c2ebc",
+  "author": "gnunn1 <gnunn@redhat.com>",
+  "date": "2026-11-30T22:16:13Z",
+  "subject": "Improve performance demo time"
 }
