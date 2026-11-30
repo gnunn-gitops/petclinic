@@ -1,8 +1,7 @@
 {
-  "drySha": "532dac85b350f5277c0b58e110bbd59b603bcc8d",
-  "repoURL": "https://github.com/org/repo",
-  "author": "argocd-image-updater <noreply@argoproj.io>",
-  "date": "2026-11-25T17:03:00Z",
-  "subject": "build: automatic update of petclinic-dev\n",
-  "body": "updates image gnunn/quarkus-petclinic tag '00faeae-3MbfnMqO47L9VF4QFyhwgbn5PFI' to '00faeae-3MbjDSFl8UUxuITULsHHwn6Dfbq'\n\n"
+  "repoURL": "https://github.com/gnunn-gitops/petclinic",
+  "drySha": "ef4bddcd398479514f990e9aa5650fc1f1d7875e",
+  "author": "gnunn1 <gnunn@redhat.com>",
+  "date": "2026-11-30T20:10:57Z",
+  "subject": "Add missing key"
 }
