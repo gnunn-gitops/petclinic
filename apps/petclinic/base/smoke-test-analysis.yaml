@@ -15,31 +15,54 @@ spec:
           name: monitor-auth-secret
           key: token
   metrics:
-    - name: success-rate
-      interval: 20s
+    # Fraction of canary responses that are 5xx. A ratio rather than an absolute
+    # error rate, so the gate works regardless of how much load is generated and
+    # is independent of the rate() window (numerator and denominator dilute
+    # equally). initialDelay lets the load job start and get scraped at least
+    # once before the first measurement - the router is scraped every 30s, so
+    # measuring any earlier just reads an empty window and passes trivially.
+    - name: error-ratio
+      initialDelay: 30s
+      interval: 10s
       count: 3
-      successCondition: result[0] == 0
-      failureLimit: 1
+      successCondition: result[0] < 0.05
+      failureLimit: 0
       provider:
         prometheus:
           address: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
-          timeout: 40
+          timeout: 30
           insecure: true
           headers:
             - key: Authorization
               value: "Bearer {{args.api-token}}"
           query: |
-            irate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}", code="5xx"}[1m]) > 5 or on() vector(0)
+            sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}", code="5xx"}[2m]))
+            /
+            clamp_min(sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}"}[2m])), 1)
+            or on() vector(0)
+    # ~20 req/s for 50s (~1000 requests). Deliberately not siege's benchmark
+    # mode (-b): unthrottled load saturates a single canary pod capped at
+    # 500m CPU and produces 503s that fail the analysis for the wrong reason.
     - name: run-load
       provider:
         job:
           spec:
-            backoffLimit: 1
+            backoffLimit: 0
+            activeDeadlineSeconds: 120
+            ttlSecondsAfterFinished: 300
             template:
               spec:
                 containers:
                   - name: siege
                     image: quay.io/gnunn/tools:latest
+                    imagePullPolicy: IfNotPresent
                     command: [sh, -c]
-                    args: ["siege -c 20 -d5 -t2M -v https://{{args.route-url}}"]
+                    args: ["siege -c 10 -d1 -t50S -v https://{{args.route-url}}"]
+                    resources:
+                      requests:
+                        cpu: 100m
+                        memory: 128Mi
+                      limits:
+                        cpu: "1"
+                        memory: 256Mi
                 restartPolicy: Never
