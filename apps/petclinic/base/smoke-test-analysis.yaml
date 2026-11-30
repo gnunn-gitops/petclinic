@@ -75,7 +75,16 @@ spec:
             or on() vector(0)
     # ~20 req/s for 40s (~800 requests). Deliberately not siege's benchmark
     # mode (-b): unthrottled load saturates a single canary pod capped at
-    # 500m CPU and produces 503s that fail the analysis for the wrong reason.
+    # 500m CPU and produces errors that fail the analysis for the wrong reason.
+    #
+    # The siegerc is load-bearing, do not remove it. Siege's built-in default
+    # sends "Accept-Encoding: gzip;deflate" with a semicolon, but RFC 9110
+    # separates codings with a comma - a semicolon introduces a parameter. So
+    # Quarkus reads "deflate" as a malformed parameter of "gzip", throws
+    # BadRequestException, and ErrorExceptionMapper turns that into a 500.
+    # Every siege request returns 500 and the canary looks completely broken.
+    # Overriding it with -H does not work: siege appends the header and still
+    # sends its own. A siegerc replaces the default, which does work.
     #
     # The wait loop is required, not defensive. setWeight does not block on the
     # canary pod becoming Ready, so load starting immediately hits a Service
@@ -101,12 +110,13 @@ spec:
                     command: [sh, -c]
                     args:
                       - |
+                        printf "accept-encoding = gzip, deflate\n" > /tmp/siegerc
                         for i in $(seq 1 45); do
                           curl -skf -o /dev/null https://{{args.route-url}}/q/health/ready && break
                           echo "waiting for canary to become ready ($i)"
                           sleep 2
                         done
-                        siege -c 10 -d1 -t40S -v https://{{args.route-url}}
+                        siege -R /tmp/siegerc -c 10 -d1 -t40S -v https://{{args.route-url}}
                     resources:
                       requests:
                         cpu: 100m
