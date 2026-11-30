@@ -278,23 +278,47 @@ spec:
               value: Bearer {{args.api-token}}
           insecure: true
           query: |
-            sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}", code="5xx"}[2m]))
+            sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}", code="5xx"}[1m]))
             /
-            clamp_min(sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}"}[2m])), 1)
+            clamp_min(sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}"}[1m])), 1)
             or on() vector(0)
           timeout: 30
       successCondition: result[0] < 0.05
+    - count: 3
+      failureLimit: 2
+      initialDelay: 30s
+      interval: 10s
+      name: canary-traffic
+      provider:
+        prometheus:
+          address: https://thanos-querier.openshift-monitoring.svc.cluster.local:9091
+          headers:
+            - key: Authorization
+              value: Bearer {{args.api-token}}
+          insecure: true
+          query: |
+            sum(rate(haproxy_backend_http_responses_total{exported_namespace='{{ args.namespace }}', route=~"{{ args.route-name }}"}[1m]))
+            or on() vector(0)
+          timeout: 30
+      successCondition: result[0] > 1
     - name: run-load
       provider:
         job:
           spec:
-            activeDeadlineSeconds: 120
+            activeDeadlineSeconds: 180
             backoffLimit: 0
             template:
               spec:
                 containers:
                   - args:
-                      - siege -c 10 -d1 -t50S -v https://{{args.route-url}}
+                      - |
+                        printf "accept-encoding = gzip, deflate\n" > /tmp/siegerc
+                        for i in $(seq 1 45); do
+                          curl -skf -o /dev/null https://{{args.route-url}}/q/health/ready && break
+                          echo "waiting for canary to become ready ($i)"
+                          sleep 2
+                        done
+                        siege -R /tmp/siegerc -c 10 -d1 -t40S -v https://{{args.route-url}}
                     command:
                       - sh
                       - -c
@@ -379,12 +403,14 @@ spec:
                 secretKeyRef:
                   key: database-password
                   name: petclinic-db
-          image: quay.io/gnunn/quarkus-petclinic:bc44615-3MqQV624T8jtzhG7aWnTGDnhSPZ
+          image: quay.io/gnunn/quarkus-petclinic:bc44615-3MqTYPEyzN3HP2VPGPG9eWWV30n
           imagePullPolicy: Always
           livenessProbe:
             httpGet:
               path: /q/health/live
               port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
           name: petclinic
           ports:
             - containerPort: 8080
@@ -395,6 +421,8 @@ spec:
             httpGet:
               path: /q/health/ready
               port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 3
           resources:
             limits:
               cpu: 500m
@@ -403,9 +431,12 @@ spec:
               cpu: 100m
               memory: 256Mi
           startupProbe:
+            failureThreshold: 30
             httpGet:
               path: /q/health/started
               port: 8080
+            periodSeconds: 2
+            timeoutSeconds: 3
           terminationMessagePath: /dev/termination-log
           terminationMessagePolicy: File
       dnsPolicy: ClusterFirst
