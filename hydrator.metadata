@@ -1,7 +1,7 @@
 {
   "repoURL": "https://github.com/gnunn-gitops/petclinic",
-  "drySha": "2439ecb176df55a080ec64a7e131ff0ee7cf97a2",
+  "drySha": "fe05d03decf67e8fd7409129702fc0bffa013cf1",
   "author": "gnunn1 <gnunn@redhat.com>",
-  "date": "2026-12-01T16:40:43Z",
-  "subject": "Add Argo CD deep links"
+  "date": "2026-12-01T17:04:13Z",
+  "subject": "Use text for links"
 }
