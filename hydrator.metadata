@@ -1,7 +1,8 @@
 {
   "repoURL": "https://github.com/gnunn-gitops/petclinic",
-  "drySha": "fe05d03decf67e8fd7409129702fc0bffa013cf1",
-  "author": "gnunn1 <gnunn@redhat.com>",
-  "date": "2026-12-01T17:04:13Z",
-  "subject": "Use text for links"
+  "drySha": "3194cfa49601905cc81c1ba16e94deb613acbe16",
+  "author": "argocd-image-updater <noreply@argoproj.io>",
+  "date": "2026-12-01T17:35:35Z",
+  "subject": "build: automatic update of petclinic-prod",
+  "body": "updates image gnunn/quarkus-petclinic tag 'bc44615-3MqTYPEyzN3HP2VPGPG9eWWV30n' to 'bc44615-3Msjn67MH3VnncwLgqA1D0aZ92o'\n"
 }
