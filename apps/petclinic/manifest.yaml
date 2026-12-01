@@ -403,7 +403,7 @@ spec:
                 secretKeyRef:
                   key: database-password
                   name: petclinic-db
-          image: quay.io/gnunn/quarkus-petclinic:bc44615-3MtFyYg7IcDfaWc4peCJnPk5mx3
+          image: quay.io/gnunn/quarkus-petclinic:bc44615-3MtHUxdTXVFIhvMnjcK0wLIi3PN
           imagePullPolicy: Always
           livenessProbe:
             httpGet:
