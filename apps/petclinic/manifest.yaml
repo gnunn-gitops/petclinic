@@ -472,7 +472,7 @@ apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
   annotations:
-    link.argocd.argoproj.io/external-link: https://petclinic-petclinic-prod.apps.home.ocplab.com
+    link.argocd.argoproj.io/external-link: App|https://petclinic-petclinic-prod.apps.home.ocplab.com
   labels:
     app: petclinic
     app.kubernetes.io/component: petclinic
@@ -502,7 +502,7 @@ apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
   annotations:
-    link.argocd.argoproj.io/external-link: https://petclinic-canary-petclinic-prod.apps.home.ocplab.com
+    link.argocd.argoproj.io/external-link: Canary|https://petclinic-canary-petclinic-prod.apps.home.ocplab.com
   labels:
     app: petclinic
     app.kubernetes.io/component: petclinic
