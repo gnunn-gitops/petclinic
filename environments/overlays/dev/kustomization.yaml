@@ -18,14 +18,14 @@ patches:
   - patch: |
       - op: add
         path: /metadata/annotations/link.argocd.argoproj.io~1external-link
-        value: https://petclinic-petclinic-dev.apps.home.ocplab.com
+        value: App|https://petclinic-petclinic-dev.apps.home.ocplab.com
     target:
       kind: Route
       name: petclinic
   - patch: |
       - op: add
         path: /metadata/annotations/link.argocd.argoproj.io~1external-link
-        value: https://petclinic-canary-petclinic-dev.apps.home.ocplab.com
+        value: Canary|https://petclinic-canary-petclinic-dev.apps.home.ocplab.com
     target:
       kind: Route
       name: petclinic-canary
