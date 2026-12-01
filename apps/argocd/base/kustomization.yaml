@@ -12,3 +12,8 @@ resources:
   - scm-provider.yaml
   - git-repository.yaml
   - image-updater.yaml
+  - acs-commit-status.yaml
+  - argocd-commit-status.yaml
+  - github-checks-commit-status.yaml
+  - dependency-commit-status.yaml
+  - promotion-strategy.yaml

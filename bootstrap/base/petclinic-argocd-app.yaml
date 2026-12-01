@@ -11,7 +11,7 @@ spec:
     namespace: petclinic-argocd
   project: petclinic
   source:
-    path: apps/argocd/overlays/single-ps
+    path: apps/argocd/base
     repoURL: https://github.com/gnunn-gitops/petclinic.git
     targetRevision: HEAD
   syncPolicy:
