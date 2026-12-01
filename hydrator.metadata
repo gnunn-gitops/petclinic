@@ -1,8 +1,8 @@
 {
   "repoURL": "https://github.com/gnunn-gitops/petclinic",
-  "drySha": "9a5eedb031736627d5da1275c313b96846f42248",
+  "drySha": "4566aad5b7ebdeb222176121298fdd9da31209b7",
   "author": "argocd-image-updater <noreply@argoproj.io>",
-  "date": "2026-12-01T21:58:53Z",
+  "date": "2026-12-01T22:13:04Z",
   "subject": "build: automatic update of petclinic-stage",
-  "body": "updates image gnunn/quarkus-petclinic tag 'bc44615-3Msjn67MH3VnncwLgqA1D0aZ92o' to 'bc44615-3MtFyYg7IcDfaWc4peCJnPk5mx3'\n"
+  "body": "updates image gnunn/quarkus-petclinic tag 'bc44615-3MtFyYg7IcDfaWc4peCJnPk5mx3' to 'bc44615-3MtHUxdTXVFIhvMnjcK0wLIi3PN'\n"
 }
