@@ -78,10 +78,23 @@ spec:
       # environment whose branch has no protection rules simply has nothing to
       # wait on. mergeState still has to be mergeable, so branch protection that
       # blocks for other reasons (required reviews, conflicts) is still honored.
+      #
+      # missingGrace exists because of a race at the START of a promotion.
+      # Promoter opens/updates the PR and evaluates this gate within seconds,
+      # but GitHub has not dispatched the workflow yet, so statusCheckRollup is
+      # still empty while mergeStateStatus is already BLOCKED. That looks
+      # identical to "a required check will never report" and used to flash the
+      # status red for one poll. A required context that is simply unreported
+      # therefore has to stay unreported for missingGrace consecutive
+      # evaluations (~20s apart, see trigger.requeueDuration) before it counts
+      # as a failure. A check that actually reported a bad conclusion lands in
+      # `failing` and still fails immediately — no grace for those.
       variables:
         expression: |
+          let missingGrace = 3;
           let envStatus = find(PromotionStrategy.Status.Environments, {.Branch == Branch});
           let wrcsEnv = find(WebRequestCommitStatus.Status.Environments ?? [], {.Branch == Branch});
+          let reportedSha = envStatus != nil ? envStatus.Proposed.Hydrated.Sha : "";
           let commit = Response == nil ? nil : Response.Body?.data?.repository?.object;
           let nodes = commit?.statusCheckRollup?.contexts?.nodes ?? [];
           let reportedNames = map(nodes, #.__typename == "CheckRun" ? #.name : #.context);
@@ -96,9 +109,20 @@ spec:
           let normalized = map(filter(nodes, (#.__typename == "CheckRun" ? #.name : #.context) in requiredNames), #.__typename == "CheckRun"
             ? {name: #.name, state: #.status != "COMPLETED" ? (#.status ?? "PENDING") : (#.conclusion ?? "UNKNOWN")}
             : {name: #.context, state: #.state ?? "UNKNOWN"});
+          let failingNames = map(filter(normalized, !(#.state in passed) && !(#.state in waiting)), #.name + " (" + lower(#.state) + ")");
+          let runningNames = map(filter(normalized, #.state in waiting), #.name);
+
+          let prevSha = SuccessOutput != nil ? (SuccessOutput.sha ?? "") : "";
+          let prevStrikes = SuccessOutput != nil ? int(SuccessOutput.missingStrikes ?? 0) : 0;
+          let onlyMissing = len(missing) > 0 && len(failingNames) == 0 && len(runningNames) == 0;
+          let missingStrikes = Response == nil
+            ? prevStrikes
+            : (onlyMissing ? (prevSha == reportedSha ? prevStrikes + 1 : 1) : 0);
 
           {
-            reportedSha: envStatus != nil ? envStatus.Proposed.Hydrated.Sha : "",
+            missingGrace: missingGrace,
+            missingStrikes: missingStrikes,
+            reportedSha: reportedSha,
             lastSuccessfulSha: wrcsEnv != nil ? (wrcsEnv.LastSuccessfulSha ?? "") : "",
             graphqlErrors: Response == nil ? [] : map(Response.Body?.errors ?? [], #.message ?? "unknown error"),
             mergeState: Response == nil ? "" : (Response.Body?.data?.repository?.pullRequest?.mergeStateStatus ?? "UNKNOWN"),
@@ -109,8 +133,8 @@ spec:
             required: requiredNames ?? [],
             total: len(requiredNames),
             missing: missing ?? [],
-            failing: map(filter(normalized, !(#.state in passed) && !(#.state in waiting)), #.name + " (" + lower(#.state) + ")"),
-            running: map(filter(normalized, #.state in waiting), #.name),
+            failing: failingNames,
+            running: runningNames,
           }
 
       # GraphQL answers 200 even for query errors, so errors are checked explicitly.
@@ -141,7 +165,7 @@ spec:
               len(Variables.graphqlErrors) == 0 &&
               Variables.commitFound &&
               (len(Variables.failing) > 0 ||
-              len(Variables.missing) > 0) &&
+              (len(Variables.missing) > 0 && Variables.missingStrikes >= Variables.missingGrace)) &&
               len(Variables.running) == 0 &&
               Variables.mergeState in ["BLOCKED"]) {
                 { "phase": "failure" }
@@ -150,6 +174,9 @@ spec:
             }
           }
         }
+      # Within the grace window an unreported required check is almost always
+      # one GitHub has not dispatched yet, so missingLabel words it as waiting
+      # rather than as a verdict.
       output:
         expression: |
           let fresh = {
@@ -159,13 +186,17 @@ spec:
             missing: [],
             failing: [],
             running: [],
-            commitFound: false
+            commitFound: false,
+            missingStrikes: 0
           };
           let mergeable = Variables.mergeState in ["CLEAN", "UNSTABLE", "HAS_HOOKS"];
+          let missingLabel = Variables.missingStrikes < Variables.missingGrace
+            ? "Waiting for checks to start: "
+            : "Not reported: ";
           let named = trim(
             (len(Variables.failing) > 0 ? "Failing: " + join(Variables.failing, ", ") + "; " : "") +
             (len(Variables.running) > 0 ? "Waiting on: " + join(Variables.running, ", ") + "; " : "") +
-            (len(Variables.missing) > 0 ? "Not reported: " + join(Variables.missing, ", ") : ""),
+            (len(Variables.missing) > 0 ? missingLabel + join(Variables.missing, ", ") : ""),
             "; ");
           let blockedReason = {
             "BLOCKED": "Blocked by branch protection — a required review or a required check that has not reported yet",
@@ -189,6 +220,7 @@ spec:
                 missing: Variables.missing,
                 failing: Variables.failing,
                 running: Variables.running,
+                missingStrikes: Variables.missingStrikes,
                 summary: len(Variables.graphqlErrors) > 0
                   ? "GitHub API error: " + join(Variables.graphqlErrors, "; ")
                   : (!Variables.commitFound
@@ -200,14 +232,7 @@ spec:
                               : (Variables.total > 0
                                   ? "All " + string(Variables.total) + (Variables.total == 1 ? " required check passed" : " required checks passed")
                                   : "No required checks on this branch — nothing to gate on")))),
-
-                lastSuccessfulSha: Variables.lastSuccessfulSha,
-                phase: Variables.phase,
-                idx: Variables.idx,
-                ahead: Variables.ahead,
-                evaluatedGeneration: Variables.evaluatedGeneration,
-                staleResult: Variables.staleResult,
-                doTrigger: Variables.doTrigger
+                lastSuccessfulSha: Variables.lastSuccessfulSha
               }
   mode:
     context: environments
