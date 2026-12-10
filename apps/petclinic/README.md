@@ -5,6 +5,6 @@ To hydrate the manifests in this repository, run the following commands:
 ```shell
 git clone https://github.com/gnunn-gitops/petclinic
 # cd into the cloned directory
-git checkout f0598565205aca2fb6bc082982a0f7e0e205b877
+git checkout 001808bc9d780d8c533b1af0cfcc1f49c8c684ea
 kustomize build ./environments/overlays/prod --enable-helm --enable-alpha-plugins
 ```
