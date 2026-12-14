@@ -17,13 +17,30 @@ spec:
       spec:
         pipelineRef:
           name: petclinic
+        # The maven task runs a rootless podman sidecar for Testcontainers, so
+        # compile needs a pod level user namespace and the SETUID/SETGID
+        # capabilities. hostUsers: false supplies the namespace and
+        # pipeline-user-namespace is the service account bound to the
+        # nested-container SCC that permits it. Without this block the pod is
+        # rejected at admission. Keep in sync with pipelinerun.yaml.
+        taskRunSpecs:
+          - pipelineTaskName: compile
+            serviceAccountName: pipeline-user-namespace
+            podTemplate:
+              hostUsers: false
+              securityContext:
+                fsGroup: 1000
+                fsGroupChangePolicy: OnRootMismatch
+                runAsUser: 1000
+                runAsGroup: 1000
+                runAsNonRoot: true
         timeouts:
           pipeline: 1h0m0s
         params:
           - name: SOURCE_GIT_REVISION
             value: master
           - name: SOURCE_GIT_URL
-            value: https://github.com/redhat-developer-demos/quarkus-petclinic
+            value: https://github.com/gnunn-gitops/quarkus-petclinic
           - name: IMAGE_DEST_URL
             value: quay.io/gnunn/quarkus-petclinic
         workspaces:
