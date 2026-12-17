@@ -20,4 +20,4 @@ resources:
 images:
   - name: quay.io/gnunn/quarkus-petclinic
     newName: quay.io/gnunn/quarkus-petclinic
-    newTag: 4423811-3NU55Eo0wG7ul8jYlP2qSwOQvfS
+    newTag: 4423811-3Nc1JJa3ObMRiSV6qaiW1waHAhQ
