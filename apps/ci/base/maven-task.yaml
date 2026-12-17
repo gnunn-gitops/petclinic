@@ -32,6 +32,10 @@ spec:
       description: The subdirectory within the source workspace holding the maven project.
       type: string
       default: ""
+    - name: MAVEN_MIRROR_URL
+      description: The maven repository mirror url. Empty means go direct to central.
+      type: string
+      default: ""
     - name: MAVEN_IMAGE
       description: Image providing the JDK and maven. Red Hat supported, no custom build required.
       type: string
@@ -46,6 +50,35 @@ spec:
     - name: maven-repository
       description: Workspace used as the local maven repository, allowing it to be cached between runs.
   steps:
+    # The upstream maven task generates its settings.xml in a step of its own,
+    # which is also the only place MAVEN_MIRROR_URL is consumed. Array params
+    # such as GOALS can only be expanded in command/args, not in a script, so
+    # the file has to be written before the maven step rather than inline in it.
+    - name: maven-settings
+      image: registry.redhat.io/ubi9/ubi-minimal:latest
+      env:
+        - name: MAVEN_MIRROR_URL
+          value: $(params.MAVEN_MIRROR_URL)
+      script: |
+        #!/usr/bin/env bash
+        set -e
+        SETTINGS="$(workspaces.maven-repository.path)/settings.xml"
+        if [ -z "${MAVEN_MIRROR_URL}" ]; then
+          printf '<settings/>\n' > "${SETTINGS}"
+        else
+          cat > "${SETTINGS}" <<EOF
+        <settings>
+          <mirrors>
+            <mirror>
+              <id>mirror.default</id>
+              <url>${MAVEN_MIRROR_URL}</url>
+              <mirrorOf>central</mirrorOf>
+            </mirror>
+          </mirrors>
+        </settings>
+        EOF
+        fi
+        cat "${SETTINGS}"
     - name: maven-goals
       image: $(params.MAVEN_IMAGE)
       workingDir: $(workspaces.source.path)/$(params.SUBDIRECTORY)
@@ -53,6 +86,8 @@ spec:
         - /usr/bin/mvn
       args:
         - -B
+        - -s
+        - $(workspaces.maven-repository.path)/settings.xml
         - -Dmaven.repo.local=$(workspaces.maven-repository.path)/repository
         - $(params.GOALS[*])
       env:
