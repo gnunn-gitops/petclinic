@@ -1,6 +1,6 @@
 {
   "repoURL": "https://github.com/gnunn-gitops/petclinic",
-  "drySha": "f778ae23f10c3111b2613e0916f0907a0ac6fe63",
+  "drySha": "2c947485eecaf30722c4104581cc8f7a116baaf7",
   "commands": [
     "kustomize build ./environments/overlays/stage --enable-helm --enable-alpha-plugins"
   ]
