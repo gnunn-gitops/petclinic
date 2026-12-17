@@ -111,7 +111,16 @@ spec:
             # read rather than a command substitution so that the token never
             # reaches a process argument list, and so that Tekton has no
             # "$(...)" here to mistake for one of its own variables.
-            read -r DEPLOY_TOKEN < "${DEPLOY_CREDENTIALS_PATH}/token"
+            #
+            # External Secrets writes the value with no trailing newline, so
+            # read reaches EOF without its delimiter and returns 1 even though
+            # it has assigned the variable. Left to "set -e" that ends the step
+            # silently, hence the "|| true" and the emptiness check below.
+            read -r DEPLOY_TOKEN < "${DEPLOY_CREDENTIALS_PATH}/token" || true
+            if [ -z "${DEPLOY_TOKEN}" ]; then
+              echo "deploy-credentials is bound but its token key is empty" >&2
+              exit 1
+            fi
             cat <<EOF
             <server>
               <id>deploy-repository</id>
