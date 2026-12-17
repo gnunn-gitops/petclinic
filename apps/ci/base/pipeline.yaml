@@ -20,6 +20,11 @@ spec:
     - name: ACS_ENDPOINT
       type: string
       default: central-rhacs-operator.apps.hub.ocplab.com:443
+    - name: MAVEN_DEPLOY_URL
+      type: string
+      description: >-
+        Maven repository the compiled jar is published to, set to "" to build without publishing.
+      default: https://artifacts.apps.hub.ocplab.com/maven/petclinic
   tasks:
     - name: acquire-lease
       taskRef:
@@ -82,14 +87,26 @@ spec:
           workspace: git-source
         - name: maven-repository
           workspace: maven-repository
+        - name: deploy-credentials
+          workspace: artifact-keeper-upload
       runAfter:
         - generate-id
       params:
         - name: MAVEN_MIRROR_URL
           value: "https://artifacts.apps.hub.ocplab.com/maven/maven-remote/"
+        - name: MAVEN_DEPLOY_URL
+          value: "$(params.MAVEN_DEPLOY_URL)"
+        # The pom declares <version>${revision}</version> with a
+        # 1.0.0-SNAPSHOT fallback for local builds only. Overriding it here
+        # publishes an immutable release whose version is the string that
+        # tags the image, so a jar in Artifact Keeper and an image in quay
+        # are matched by eye.
+        - name: EXTRA_ARGS
+          value:
+            - "-Drevision=$(tasks.generate-id.results.tag_id)"
         - name: GOALS
           value:
-            - "package"
+            - "deploy"
     - name: build
       taskRef:
         resolver: cluster
@@ -350,6 +367,10 @@ spec:
   workspaces:
     - name: git-source
     - name: maven-repository
+    # Unbound, the compile task generates no server entry and the deploy goal
+    # would be refused by Artifact Keeper as an anonymous upload.
+    - name: artifact-keeper-upload
+      optional: true
     - name: acs-central
       optional: true
     - name: upload-sbom

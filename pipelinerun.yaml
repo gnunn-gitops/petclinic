@@ -35,6 +35,9 @@ spec:
     - name: maven-repository
       persistentVolumeClaim:
         claimName: m2-cache
+    - name: artifact-keeper-upload
+      secret:
+        secretName: artifact-keeper-upload
     - name: acs-central
       secret:
         secretName: acs-central

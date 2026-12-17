@@ -28,12 +28,27 @@ spec:
       type: array
       default:
         - package
+    - name: EXTRA_ARGS
+      description: >-
+        Additional arguments placed before the goals, such as -D properties.
+        An array rather than a string so that the default contributes no
+        argument at all, instead of an empty one maven would have to ignore.
+      type: array
+      default: []
     - name: SUBDIRECTORY
       description: The subdirectory within the source workspace holding the maven project.
       type: string
       default: ""
     - name: MAVEN_MIRROR_URL
       description: The maven repository mirror url. Empty means go direct to central.
+      type: string
+      default: ""
+    - name: MAVEN_DEPLOY_URL
+      description: >-
+        Repository the "deploy" goal publishes to, passed as
+        altDeploymentRepository so the project pom needs no
+        distributionManagement of its own. Only read when GOALS includes
+        "deploy"; the credentials come from the deploy-credentials workspace.
       type: string
       default: ""
     - name: MAVEN_IMAGE
@@ -49,6 +64,12 @@ spec:
       description: The workspace holding the maven project.
     - name: maven-repository
       description: Workspace used as the local maven repository, allowing it to be cached between runs.
+    - name: deploy-credentials
+      description: >-
+        Optional secret holding a "token" key, sent as an Authorization Bearer
+        header to MAVEN_DEPLOY_URL. Without it no server entry is generated and
+        a "deploy" goal would publish anonymously.
+      optional: true
   steps:
     # The upstream maven task generates its settings.xml in a step of its own,
     # which is also the only place MAVEN_MIRROR_URL is consumed. Array params
@@ -59,26 +80,64 @@ spec:
       env:
         - name: MAVEN_MIRROR_URL
           value: $(params.MAVEN_MIRROR_URL)
+        - name: DEPLOY_CREDENTIALS_BOUND
+          value: $(workspaces.deploy-credentials.bound)
+        - name: DEPLOY_CREDENTIALS_PATH
+          value: $(workspaces.deploy-credentials.path)
       script: |
         #!/usr/bin/env bash
         set -e
-        SETTINGS="$(workspaces.maven-repository.path)/settings.xml"
-        if [ -z "${MAVEN_MIRROR_URL}" ]; then
-          printf '<settings/>\n' > "${SETTINGS}"
-        else
-          cat > "${SETTINGS}" <<EOF
-        <settings>
-          <mirrors>
+        # Never on the maven-repository workspace: that is a PVC shared with
+        # every other run, and the file below can hold a bearer token. The
+        # emptyDir it goes to instead lives and dies with this pod.
+        SETTINGS=/maven-settings/settings.xml
+        umask 077
+
+        {
+          echo '<settings>'
+          echo '  <mirrors>'
+          if [ -n "${MAVEN_MIRROR_URL}" ]; then
+            cat <<EOF
             <mirror>
               <id>mirror.default</id>
               <url>${MAVEN_MIRROR_URL}</url>
               <mirrorOf>central</mirrorOf>
             </mirror>
-          </mirrors>
-        </settings>
         EOF
-        fi
-        cat "${SETTINGS}"
+          fi
+          echo '  </mirrors>'
+          echo '  <servers>'
+          if [ "${DEPLOY_CREDENTIALS_BOUND}" = "true" ]; then
+            # read rather than a command substitution so that the token never
+            # reaches a process argument list, and so that Tekton has no
+            # "$(...)" here to mistake for one of its own variables.
+            read -r DEPLOY_TOKEN < "${DEPLOY_CREDENTIALS_PATH}/token"
+            cat <<EOF
+            <server>
+              <id>deploy-repository</id>
+              <configuration>
+                <httpHeaders>
+                  <property>
+                    <name>Authorization</name>
+                    <value>Bearer ${DEPLOY_TOKEN}</value>
+                  </property>
+                </httpHeaders>
+              </configuration>
+            </server>
+        EOF
+          fi
+          echo '  </servers>'
+          echo '</settings>'
+        } > "${SETTINGS}"
+
+        # Deliberately not cat'd: it carries the token in clear text and the
+        # TaskRun log is readable by anyone with access to the namespace.
+        echo "wrote ${SETTINGS}"
+        echo "  mirror: ${MAVEN_MIRROR_URL:-<none>}"
+        echo "  deploy credentials: ${DEPLOY_CREDENTIALS_BOUND}"
+      volumeMounts:
+        - name: maven-settings
+          mountPath: /maven-settings
     - name: maven-goals
       image: $(params.MAVEN_IMAGE)
       workingDir: $(workspaces.source.path)/$(params.SUBDIRECTORY)
@@ -87,8 +146,13 @@ spec:
       args:
         - -B
         - -s
-        - $(workspaces.maven-repository.path)/settings.xml
+        - /maven-settings/settings.xml
         - -Dmaven.repo.local=$(workspaces.maven-repository.path)/repository
+        # Only consulted by the deploy goal, so this is inert for a plain
+        # package build even when MAVEN_DEPLOY_URL is empty. The repository id
+        # has to match the server id generated into settings.xml above.
+        - -DaltDeploymentRepository=deploy-repository::$(params.MAVEN_DEPLOY_URL)
+        - $(params.EXTRA_ARGS[*])
         - $(params.GOALS[*])
       env:
         - name: HOME
@@ -110,6 +174,9 @@ spec:
       volumeMounts:
         - name: podman-socket
           mountPath: /var/run/podman
+        - name: maven-settings
+          mountPath: /maven-settings
+          readOnly: true
   sidecars:
     - name: podman
       image: $(params.PODMAN_IMAGE)
@@ -173,3 +240,9 @@ spec:
       emptyDir: {}
     - name: podman-storage
       emptyDir: {}
+    # Memory backed so the generated settings.xml, which can hold the deploy
+    # bearer token, is never written to a node disk. It is a few hundred bytes
+    # and counts against the step memory limits.
+    - name: maven-settings
+      emptyDir:
+        medium: Memory
