@@ -85,6 +85,8 @@ spec:
       runAfter:
         - generate-id
       params:
+        - name: MAVEN_MIRROR_URL
+          value: https://artifacts.apps.hub.ocplab.com/maven/maven-remote/
         - name: GOALS
           value:
             - "package"
